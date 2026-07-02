@@ -14,8 +14,11 @@ describe('AppController', () => {
         {
           provide: EncryptionService,
           useValue: {
-            encrypt: (data: string) => `encrypted:${data}`,
-            decrypt: (data: string) => data.replace('encrypted:', ''),
+            encryptPayload: () => ({
+              data1: 'encrypted-key',
+              data2: 'encrypted-payload',
+            }),
+            decryptPayload: () => ({ payload: 'hello world' }),
           },
         },
       ],
@@ -27,6 +30,34 @@ describe('AppController', () => {
   describe('root', () => {
     it('should return "Hello World!"', () => {
       expect(appController.getHello()).toBe('Hello World!');
+    });
+  });
+
+  describe('getEncryptData', () => {
+    it('returns success envelope with data1 and data2', () => {
+      expect(appController.getEncryptData({ payload: 'hello world' })).toEqual({
+        successful: true,
+        error_code: '',
+        data: {
+          data1: 'encrypted-key',
+          data2: 'encrypted-payload',
+        },
+      });
+    });
+  });
+
+  describe('getDecryptData', () => {
+    it('returns success envelope with payload', () => {
+      expect(
+        appController.getDecryptData({
+          data1: 'encrypted-key',
+          data2: 'encrypted-payload',
+        }),
+      ).toEqual({
+        successful: true,
+        error_code: '',
+        data: { payload: 'hello world' },
+      });
     });
   });
 });

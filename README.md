@@ -1,98 +1,201 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# NestJS Encryption API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+A REST API built with [NestJS](https://nestjs.com) that encrypts and decrypts data using hybrid **RSA + AES** encryption.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Features
 
-## Description
+- Hybrid encryption: AES-256-GCM for payload, RSA for key wrapping
+- Envelope-style API responses (`successful`, `error_code`, `data`)
+- Request validation with `class-validator`
+- Swagger UI at `/api`
+- Environment-based RSA key configuration via `.env`
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Encryption Flow
 
-## Project setup
+### Encrypt (`POST /get-encrypt-data`)
 
-```bash
-$ yarn install
+1. Validate `payload` (required, 1–2000 characters)
+2. Generate a random 32-byte AES key
+3. Encrypt `payload` with AES → `data2`
+4. Encrypt AES key with RSA **private key** → `data1`
+5. Return `data1` and `data2`
+
+### Decrypt (`POST /get-decrypt-data`)
+
+1. Validate `data1` and `data2` (both required)
+2. Decrypt `data1` with RSA **public key** → recover AES key
+3. Decrypt `data2` with AES key → `payload`
+4. Return `payload`
+
+## API Reference
+
+All endpoints return HTTP `200` with an envelope response.
+
+### `POST /get-encrypt-data`
+
+**Request**
+
+```json
+{
+  "payload": "hello world"
+}
 ```
 
-## Compile and run the project
+**Success response**
 
-```bash
-# development
-$ yarn run start
-
-# watch mode
-$ yarn run start:dev
-
-# production mode
-$ yarn run start:prod
+```json
+{
+  "successful": true,
+  "error_code": "",
+  "data": {
+    "data1": "<base64 RSA-encrypted AES key>",
+    "data2": "<base64 AES-encrypted payload>"
+  }
+}
 ```
 
-## Run tests
+### `POST /get-decrypt-data`
 
-```bash
-# unit tests
-$ yarn run test
+**Request**
 
-# e2e tests
-$ yarn run test:e2e
-
-# test coverage
-$ yarn run test:cov
+```json
+{
+  "data1": "<base64 from encrypt response>",
+  "data2": "<base64 from encrypt response>"
+}
 ```
 
-## Deployment
+**Success response**
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ yarn install -g @nestjs/mau
-$ mau deploy
+```json
+{
+  "successful": true,
+  "error_code": "",
+  "data": {
+    "payload": "hello world"
+  }
+}
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+### Error response
 
-## Resources
+```json
+{
+  "successful": false,
+  "error_code": "VALIDATION_ERROR",
+  "data": null
+}
+```
 
-Check out a few resources that may come in handy when working with NestJS:
+| Error code | Description |
+| --- | --- |
+| `""` | Success |
+| `VALIDATION_ERROR` | Invalid or missing request fields |
+| `ENCRYPTION_ERROR` | Encryption operation failed |
+| `DECRYPTION_ERROR` | Decryption operation failed |
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+## Getting Started
 
-## Support
+### Prerequisites
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+- Node.js 20+
+- npm or yarn
 
-## Stay in touch
+### Installation
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+```bash
+npm install
+# or
+yarn install
+```
+
+### Environment variables
+
+Copy the example env file and set your RSA keys:
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Description |
+| --- | --- |
+| `RSA_PUBLIC_KEY` | RSA public key in PEM format |
+| `RSA_PRIVATE_KEY` | RSA private key in PEM format |
+| `PORT` | Server port (default: `3000`) |
+
+Generate key pairs at [cryptotools.net/rsagen](https://cryptotools.net/rsagen). Store PEM keys as single-line values with `\n` for line breaks:
+
+```env
+RSA_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----"
+RSA_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
+```
+
+### Run
+
+```bash
+# development (watch mode)
+npm run start:dev
+
+# production
+npm run build
+npm run start:prod
+```
+
+### Swagger
+
+Open [http://localhost:3000/api](http://localhost:3000/api) after starting the server.
+
+### Example (curl)
+
+```bash
+# Encrypt
+curl -X POST http://localhost:3000/get-encrypt-data \
+  -H "Content-Type: application/json" \
+  -d '{"payload":"hello world"}'
+
+# Decrypt (use data1 and data2 from the encrypt response)
+curl -X POST http://localhost:3000/get-decrypt-data \
+  -H "Content-Type: application/json" \
+  -d '{"data1":"<data1>","data2":"<data2>"}'
+```
+
+## Project Structure
+
+```
+src/
+├── app.controller.ts          # HTTP endpoints
+├── app.module.ts              # App module (ConfigModule, providers)
+├── main.ts                    # Bootstrap, Swagger, validation pipe
+└── encryption/
+    ├── encryption.service.ts  # RSA + AES encrypt/decrypt logic
+    ├── api-response.helper.ts # Envelope response helpers
+    ├── error-codes.ts         # Error code constants
+    ├── encryption.errors.ts   # Crypto error classes
+    ├── validation-exception.filter.ts
+    └── dto/                   # Request/response DTOs
+test/
+└── test-keys.ts               # RSA keys for unit tests
+```
+
+## Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run start:dev` | Start in watch mode |
+| `npm run build` | Compile TypeScript |
+| `npm run start:prod` | Run compiled app |
+| `npm run test` | Unit tests |
+| `npm run test:cov` | Test coverage |
+| `npm run lint` | ESLint |
+
+## Tech Stack
+
+- NestJS 11
+- `@nestjs/config` — `.env` loading
+- `@nestjs/swagger` — API documentation
+- `class-validator` / `class-transformer` — request validation
+- Node.js `crypto` — AES-256-GCM + RSA (PKCS#1)
 
 ## License
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+UNLICENSED
